@@ -21,6 +21,11 @@
       {
         "command": "yellowSnow.openView",
         "title": "Open in Yellow Snow"
+      },
+      {
+        "command": "yellowSnow.find",
+        "title": "Find in Yellow Snow",
+        "enablement": "activeCustomEditorId == 'yellowSnow.viewType'"
       }
     ],
     "customEditors": [
@@ -75,6 +80,11 @@
             "Hide the timeline by default, but allow it to be shown",
             "Always hide the timeline"
           ]
+        },
+        "yellowSnow.lineNumbers": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show line numbers"
         }
       }
     },
@@ -83,6 +93,12 @@
         "command": "yellowSnow.openView",
         "key": "alt+y",
         "mac": "cmd+y"
+      },
+      {
+        "command": "yellowSnow.find",
+        "key": "ctrl+f",
+        "mac": "cmd+f",
+        "when": "activeCustomEditorId == 'yellowSnow.viewType' && !inputFocus && !listFocus"
       }
     ]
   },

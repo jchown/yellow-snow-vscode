@@ -1,5 +1,11 @@
 # Change Log
 
+## [Unreleased]
+
+- Add optional line numbers.
+- Add find in file.
+- Selecting and copying text no longer includes authors, and keeps tabs and empty lines intact.
+
 ## [0.14.0]
 
 - Fix for Issue #2: Stepping the timeline to the current version would fail if the current version had edits.

@@ -16,12 +16,15 @@ To open a text file in this view, use the hotkey* or the `Re-open Editor With...
 
 *`Alt-Y` (Windows/Linux) or `Cmd ⌘-Y` (Mac OS)
 
+Press `Ctrl-F` (Windows/Linux) or `Cmd ⌘-F` (Mac OS) to find text in the file. Selected text can be copied as usual, without the authors or line numbers.
+
 ## Settings
 
-This extension currently contributes two settings:
+This extension currently contributes three settings:
 
 * `yellowSnow.theme`: The colour theme to use.
 * `yellowSnow.timelineMode`: Whether to initially show the timeline controls.
+* `yellowSnow.lineNumbers`: Whether to show line numbers. On by default.
 
 The theme by default is `AUTO`, which selects the Yellow Snow theme when the editor is set to a light theme, and Purple Stain when it is set to dark.
 
