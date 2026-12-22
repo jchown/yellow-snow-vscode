@@ -1,0 +1,50 @@
+name: Publish
+
+# Every pull request is tested and packaged. Publishing only happens when this
+# workflow is started by hand on main: Actions > Publish > Run workflow.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VSCE_VERSION: 4.1.1
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      # VS Code needs a display to run the tests
+      - run: xvfb-run -a npm test
+      - run: npx --yes @vscode/vsce@$VSCE_VERSION package --out yellow-snow.vsix
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix
+          path: yellow-snow.vsix
+          if-no-files-found: error
+
+  # Separate from packaging, so that the project's dependencies never run with
+  # permission to publish.
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      # Lets vsce prove to the Marketplace which repository and workflow this is.
+      # The Marketplace's trusted publishing policy names this file, publish.yml.
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+      - run: npx --yes @vscode/vsce@$VSCE_VERSION publish --oidc --packagePath yellow-snow.vsix
