@@ -1,3 +1,5 @@
+import { execFileSync } from "child_process";
+
 import { Change } from "./Change";
 import { LineFile } from "./LineFile";
 
@@ -27,19 +29,20 @@ export class GitHistory {
           relPath = successor!.getShaFilename(sha!);
         }
 
-        const gitCommand = "git";
-        var args = "annotate -p -w --stat";
+        const args = ["annotate", "-p", "-w", "--stat"];
 
         if (!isLatest) {
-            args += " " + sha;
+            args.push(sha);
         }
+
+        // File names are untrusted: never pass them through a shell, and use "--" so
+        // that a name starting with a dash isn't read as an option.
+        args.push("--", relPath);
     
-        const execSync = require('child_process').execSync;
-        const command = `${gitCommand} ${args} "${relPath}"`;
         const options = { cwd: repoRoot };
         const dirChar = process.platform === "win32" ? "\\" : "/";
     
-        const history = execSync(command, options).toString().trim();
+        const history = execFileSync("git", args, options).toString().trim();
         const commandOutput = history.split('\n');
     
         const lines: LineFile[] = [];
@@ -125,12 +128,10 @@ export class GitHistory {
     
 
     getRepoRoot(filename: string): string {
-        const execSync = require('child_process').execSync;
-        const gitCommand = "git";
-        const args = "rev-parse --show-toplevel";
+        const args = ["rev-parse", "--show-toplevel"];
         const options = { cwd: this.getDirname(filename) };
 
-        return execSync(`${gitCommand} ${args}`, options).toString().trim();
+        return execFileSync("git", args, options).toString().trim();
     }
 
     getDirname(filename: string): string {
