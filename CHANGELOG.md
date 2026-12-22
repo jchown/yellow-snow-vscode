@@ -1,5 +1,13 @@
 # Change Log
 
+## [1.1.0]
+
+- Add optional line numbers.
+- Add find in file.
+- Selecting and copying text no longer includes authors, and keeps tabs and empty lines intact.
+- Fix for commit author names and emails being able to inject HTML into the view.
+- Fix for file names being able to run commands.
+
 ## [1.0.0]
 
 - No changes, just a checkpoint on release.

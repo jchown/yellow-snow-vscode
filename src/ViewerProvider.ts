@@ -14,12 +14,17 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 
 	public static register(context: vscode.ExtensionContext): vscode.Disposable {
 		const provider = new ViewerProvider(context);
-		return vscode.window.registerCustomEditorProvider(ViewerProvider.viewType, provider);
+		return vscode.Disposable.from(
+			vscode.window.registerCustomEditorProvider(ViewerProvider.viewType, provider),
+			vscode.commands.registerCommand('yellowSnow.find', () => provider.showFind())
+		);
 	}
 
 	public static readonly viewType = 'yellowSnow.viewType';
 
 	spinner: string;
+
+	private readonly panels = new Set<vscode.WebviewPanel>();
 
 	constructor(private readonly context: vscode.ExtensionContext) {
 
@@ -38,6 +43,18 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 		};
 
 		webviewPanel.webview.html = this.getLoading();
+
+		const configListener = vscode.workspace.onDidChangeConfiguration(e => {
+			if (e.affectsConfiguration('yellowSnow.lineNumbers')) {
+				webviewPanel.webview.postMessage({ type: 'setLineNumbers', visible: this.showLineNumbers() });
+			}
+		});
+
+		this.panels.add(webviewPanel);
+		webviewPanel.onDidDispose(() => {
+			configListener.dispose();
+			this.panels.delete(webviewPanel);
+		});
 
 		try {
 			const gitHistory = new GitHistory(document.uri.fsPath);
@@ -117,7 +134,7 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 
 		webview.postMessage({
 			type: 'setContents',
-			authors: revision.lines.map((line) => `<div class='line commit commit_${line.commit}'>${line.author}</div>`).join(''),
+			authors: this.getAuthorsHtml(revision),
 			lines: revision.lines.map((line, index) => this.getHtml(index, line, this.calculateColorMap(new Set(revision.lines.map((line) => line.timestamp)))).replace(/line_[0-9]+/g, `line_${index}`)).join(''),
 			commits: commits
 		});
@@ -154,6 +171,19 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 			</div>
 		</body>
 		</html>`;		
+	}
+
+	private showFind() {
+		for (const panel of this.panels) {
+			if (panel.active) {
+				panel.reveal();
+				panel.webview.postMessage({ type: 'showFind' });
+			}
+		}
+	}
+
+	private showLineNumbers(): boolean {
+		return vscode.workspace.getConfiguration('yellowSnow').get<boolean>('lineNumbers', true);
 	}
 
 	private getHtmlForWebview(file: string[], gitHistory: GitHistory, webview: vscode.Webview): string {
@@ -226,6 +256,7 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 					padding: 0;
 					line-height: 1.4;
 					overflow: hidden;
+					user-select: none;
 					background-color: ${minimapBgCol};
 				}
 				#container {
@@ -245,9 +276,24 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 					height: fit-content;
 				}
 				#text {
-					margin-left: 1em;
+					padding-left: 1em;
 					flex: 1;
 					height: fit-content;
+					user-select: text;
+					counter-reset: line_number;
+				}
+				#text.line_numbers .line {
+					position: relative;
+					padding-left: calc(var(--line-number-digits) * 1ch + 2ch);
+				}
+				#text.line_numbers .line::before {
+					counter-increment: line_number;
+					content: counter(line_number);
+					position: absolute;
+					left: 0;
+					width: calc(var(--line-number-digits) * 1ch);
+					text-align: right;
+					opacity: 0.6;
 				}
 				#minimap_container {
 					width: 120px;
@@ -349,10 +395,71 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 				}
 				.line {
 					white-space: pre;
+					tab-size: 4;
 					margin: 0;
 					padding: 0;
 				}
 				${colors}
+
+				#find {
+					position: fixed;
+					display: flex;
+					align-items: center;
+					gap: 4px;
+					top: 0;
+					right: 140px;
+					padding: 4px 6px;
+					z-index: 1002;
+					color: var(--vscode-editorWidget-foreground);
+					background-color: var(--vscode-editorWidget-background);
+					border: 1px solid var(--vscode-panel-border);
+					border-radius: 0 0 4px 4px;
+					box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+					font-family: var(--vscode-font-family);
+					font-size: var(--vscode-font-size);
+				}
+				#find.hidden {
+					display: none;
+				}
+				#find_input {
+					width: 200px;
+					padding: 3px 4px;
+					color: var(--vscode-input-foreground);
+					background-color: var(--vscode-input-background);
+					border: 1px solid var(--vscode-input-border, transparent);
+					font: inherit;
+				}
+				#find_input:focus {
+					outline: 1px solid var(--vscode-focusBorder);
+				}
+				#find_count {
+					min-width: 80px;
+				}
+				#find button {
+					padding: 3px 6px;
+					color: inherit;
+					background: none;
+					border: 1px solid transparent;
+					border-radius: 4px;
+					cursor: pointer;
+					font: inherit;
+				}
+				#find button:hover {
+					background-color: var(--vscode-toolbar-hoverBackground);
+				}
+				#find button[aria-pressed="true"] {
+					color: var(--vscode-inputOption-activeForeground);
+					background-color: var(--vscode-inputOption-activeBackground);
+					border-color: var(--vscode-inputOption-activeBorder);
+				}
+				/* Orange, because yellow would be invisible on recently changed lines */
+				::highlight(find_match) {
+					background-color: rgba(234, 92, 0, 0.4);
+				}
+				::highlight(find_current) {
+					color: black;
+					background-color: rgb(255, 140, 30);
+				}
 
 				#loading-overlay {
 					position: fixed;
@@ -406,12 +513,20 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 					<span class="spinner-text">Processing...</span>
 				</div>
 			</div>
+			<div id="find" class="hidden" role="search">
+				<input id="find_input" type="text" placeholder="Find" aria-label="Find" spellcheck="false">
+				<button id="find_case" title="Match Case (Alt+C)" aria-pressed="false">Aa</button>
+				<span id="find_count" aria-live="polite"></span>
+				<button id="find_prev" title="Previous Match (Shift+Enter)">&uarr;</button>
+				<button id="find_next" title="Next Match (Enter)">&darr;</button>
+				<button id="find_close" title="Close (Escape)">&times;</button>
+			</div>
 			<div id="container">
 				<div id="content">
 					<div id="authors">
 						${authors}
 					</div>
-					<div id="text">
+					<div id="text" class="${this.showLineNumbers() ? 'line_numbers' : ''}">
 						${lines}
 					</div>
 				</div>
@@ -449,11 +564,13 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 
 				updateMinimap();
 				onMinimapPopulated();
+				updateLineNumberWidth();
 				
 				window.addEventListener('resize', updateMinimap);
 				document.querySelector('#content').addEventListener('scroll', updateMinimap);
 				document.querySelector('#minimap').addEventListener('mouseleave', panMinimapEnd);
 				${this.getToolipCode()}
+				${this.getFindCode()}
 
 				let isVisible = ${timelineMode === TimelineMode.Shown ? 'true' : 'false'};
 				if (toggleButton !== null) {
@@ -494,7 +611,7 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 					text.textContent = message;
 					overlay.classList.add('visible');
 					
-					document.querySelectorAll('button, input, select').forEach(element => {
+					document.querySelectorAll('#timeline_container button, #timeline_container input').forEach(element => {
 						element.disabled = true;
 					});
 				}
@@ -503,9 +620,14 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 					const overlay = document.getElementById('loading-overlay');
 					overlay.classList.remove('visible');
 					
-					document.querySelectorAll('button, input, select').forEach(element => {
+					document.querySelectorAll('#timeline_container button, #timeline_container input').forEach(element => {
 						element.disabled = false;
 					});
+				}
+
+				function updateLineNumberWidth() {
+					const text = document.querySelector('#text');
+					text.style.setProperty('--line-number-digits', String(text.childElementCount).length);
 				}
 
 				function setProgress(percentage) {
@@ -532,6 +654,14 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 							document.querySelector('#commits').innerHTML = message.commits;
 							updateMinimap();
 							onMinimapPopulated();
+							updateLineNumberWidth();
+							refreshFind();
+							break;
+						case 'showFind':
+							showFind();
+							break;
+						case 'setLineNumbers':
+							document.querySelector('#text').classList.toggle('line_numbers', message.visible);
 							break;
 					}
 				});
@@ -562,8 +692,9 @@ ${comment}
 		var authors = "";
 		for (var i = 0; i < gitHistory.lines.length; i++) {
 			const line = gitHistory.lines[i];
-			const timestamp = new Date(line.timestamp);
-			authors += `<div class='line commit commit_${gitHistory.lines[i].commit}'>${gitHistory.lines[i].author}</div>`;
+			// The author ends with the email, which is only shown in the tooltip
+			const name = line.email ? line.author.slice(0, -line.email.length).trimEnd() : line.author;
+			authors += `<div class='line commit commit_${line.commit}'>${this.escapeHtml(name)}</div>`;
 		}
 		return authors;
 	}
@@ -701,18 +832,168 @@ ${comment}
 		});`;
 	}
 
+	getFindCode(): string {
+		return String.raw`
+		const findBar = document.getElementById('find');
+		const findInput = document.getElementById('find_input');
+		const findCase = document.getElementById('find_case');
+		const findCount = document.getElementById('find_count');
+
+		let findMatches = [];
+		let findIndex = -1;
+
+		function showFind() {
+			const selected = getSelection().toString();
+			if (selected.length > 0 && !selected.includes('\n')) {
+				findInput.value = selected;
+			}
+
+			findBar.classList.remove('hidden');
+			findInput.focus();
+			findInput.select();
+			updateFind(true);
+		}
+
+		function closeFind() {
+			findBar.classList.add('hidden');
+			findInput.blur();
+			findMatches = [];
+			findIndex = -1;
+			highlightMatches();
+		}
+
+		// Searches again after the text has been replaced
+		function refreshFind() {
+			if (!findBar.classList.contains('hidden')) {
+				updateFind(false);
+			}
+		}
+
+		function updateFind(scroll) {
+			const lines = document.querySelector('#text').children;
+			const content = document.querySelector('#content');
+
+			// Continue from the current match, or else from the first visible line
+			const from = findIndex >= 0 ? findMatches[findIndex] : {
+				line: Math.floor(content.scrollTop / content.scrollHeight * lines.length),
+				start: 0
+			};
+
+			findMatches = [];
+			findIndex = -1;
+
+			if (findInput.value.length > 0) {
+				const pattern = findInput.value.replace(/[\\^$.*+?()[\]{}|\/]/g, '\\$&');
+				const matchCase = findCase.getAttribute('aria-pressed') === 'true';
+				const regex = new RegExp(pattern, matchCase ? 'gu' : 'giu');
+
+				for (let i = 0; i < lines.length; i++) {
+					for (const match of lines[i].textContent.matchAll(regex)) {
+						const range = document.createRange();
+						range.setStart(lines[i].firstChild, match.index);
+						range.setEnd(lines[i].firstChild, match.index + match[0].length);
+						findMatches.push({ line: i, start: match.index, range: range });
+					}
+				}
+			}
+
+			if (findMatches.length > 0) {
+				findIndex = Math.max(0, findMatches.findIndex(match =>
+					match.line > from.line || (match.line === from.line && match.start >= from.start)));
+			}
+
+			highlightMatches();
+			if (scroll) {
+				scrollToMatch();
+			}
+		}
+
+		function stepFind(step) {
+			if (findMatches.length === 0) {
+				return;
+			}
+			findIndex = (findIndex + step + findMatches.length) % findMatches.length;
+			highlightMatches();
+			scrollToMatch();
+		}
+
+		function highlightMatches() {
+			CSS.highlights.clear();
+
+			if (findMatches.length > 0) {
+				const current = new Highlight(findMatches[findIndex].range);
+				current.priority = 1;
+				const all = new Highlight();
+				findMatches.forEach(match => all.add(match.range));
+				CSS.highlights.set('find_match', all);
+				CSS.highlights.set('find_current', current);
+				findCount.textContent = (findIndex + 1) + ' of ' + findMatches.length;
+			} else {
+				findCount.textContent = findInput.value.length > 0 ? 'No results' : '';
+			}
+		}
+
+		function scrollToMatch() {
+			if (findIndex < 0) {
+				return;
+			}
+
+			const content = document.querySelector('#content');
+			const view = content.getBoundingClientRect();
+			const match = findMatches[findIndex].range.getBoundingClientRect();
+
+			// Keep matches clear of the find bar and the timeline
+			if (match.top < view.top + 40 || match.bottom > view.bottom - 80) {
+				content.scrollTop += (match.top + match.bottom) / 2 - (view.top + view.bottom) / 2;
+			}
+			if (match.left < view.left || match.right > view.right - 20) {
+				content.scrollLeft += (match.left + match.right) / 2 - (view.left + view.right) / 2;
+			}
+		}
+
+		function toggleFindCase() {
+			findCase.setAttribute('aria-pressed', findCase.getAttribute('aria-pressed') !== 'true');
+			updateFind(true);
+		}
+
+		findInput.addEventListener('input', () => updateFind(true));
+		findCase.addEventListener('click', toggleFindCase);
+		document.getElementById('find_prev').addEventListener('click', () => stepFind(-1));
+		document.getElementById('find_next').addEventListener('click', () => stepFind(1));
+		document.getElementById('find_close').addEventListener('click', closeFind);
+
+		window.addEventListener('keydown', event => {
+			if (findBar.classList.contains('hidden')) {
+				return;
+			}
+
+			if (event.key === 'Escape') {
+				closeFind();
+			} else if (event.key === 'F3' || (event.key === 'Enter' && event.target === findInput)) {
+				stepFind(event.shiftKey ? -1 : 1);
+			} else if (event.code === 'KeyC' && event.altKey && !event.ctrlKey && !event.metaKey) {
+				toggleFindCase();
+			} else {
+				return;
+			}
+			event.preventDefault();
+		});
+		`;
+	}
+
 	getHtml(lineNumber: number, line: LineFile, colorMap: Map<number, number>): string {
 		
-		const text = /\S/.test(line.source) ? line.source : " ";
+		// A line break keeps the height of an empty line, and copies as an empty line
+		const source = line.source.replace(/\r$/, "");
+		const html = source.length > 0 ? this.escapeHtml(source) : "<br>";
 		const color = colorMap.get(line.timestamp) || 0;
 
-		return `<div class='color_${color} line line_${lineNumber}'>${this.escapeHtml(text)}</div>`;
+		return `<div class='color_${color} line line_${lineNumber}'>${html}</div>`;
 	}
 
 	escapeHtml(unsafe: string): string {
 		return unsafe
 			.replace(/&/g, "&amp;")
-			.replace(/\t/g, "    ")
 			.replace(/</g, "&lt;")
 			.replace(/>/g, "&gt;")
 			.replace(/"/g, "&quot;")
