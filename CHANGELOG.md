@@ -1,5 +1,9 @@
 # Change Log
 
+## [1.0.0]
+
+- No changes, just a checkpoint on release.
+    
 ## [0.14.0]
 
 - Fix for Issue #2: Stepping the timeline to the current version would fail if the current version had edits.
