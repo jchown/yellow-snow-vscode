@@ -116,7 +116,7 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 		catch (e) {
 			console.log(e);
 
-			webviewPanel.webview.html = `<html><body>Failed to load file: ${e}</body></html>`;
+			webviewPanel.webview.html = `<html><body>Failed to load file: ${this.escapeHtml(String(e))}</body></html>`;
 		}            
 	}
 
@@ -134,7 +134,7 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 
 		webview.postMessage({
 			type: 'setContents',
-			authors: revision.lines.map((line) => `<div class='line commit commit_${line.commit}'>${line.author}</div>`).join(''),
+			authors: this.getAuthorsHtml(revision),
 			lines: revision.lines.map((line, index) => this.getHtml(index, line, this.calculateColorMap(new Set(revision.lines.map((line) => line.timestamp)))).replace(/line_[0-9]+/g, `line_${index}`)).join(''),
 			commits: commits
 		});
@@ -692,8 +692,9 @@ ${comment}
 		var authors = "";
 		for (var i = 0; i < gitHistory.lines.length; i++) {
 			const line = gitHistory.lines[i];
-			const timestamp = new Date(line.timestamp);
-			authors += `<div class='line commit commit_${gitHistory.lines[i].commit}'>${gitHistory.lines[i].author}</div>`;
+			// The author ends with the email, which is only shown in the tooltip
+			const name = line.email ? line.author.slice(0, -line.email.length).trimEnd() : line.author;
+			authors += `<div class='line commit commit_${line.commit}'>${this.escapeHtml(name)}</div>`;
 		}
 		return authors;
 	}

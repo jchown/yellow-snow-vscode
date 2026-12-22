@@ -5,6 +5,7 @@
 - Add optional line numbers.
 - Add find in file.
 - Selecting and copying text no longer includes authors, and keeps tabs and empty lines intact.
+- Fix for commit author names and emails being able to inject HTML into the view.
 
 ## [0.14.0]
 
