@@ -99,7 +99,7 @@ export class ViewerProvider implements vscode.CustomReadonlyEditorProvider<Yello
 		catch (e) {
 			console.log(e);
 
-			webviewPanel.webview.html = `<html><body>Failed to load file: ${e}</body></html>`;
+			webviewPanel.webview.html = `<html><body>Failed to load file: ${this.escapeHtml(String(e))}</body></html>`;
 		}            
 	}
 
