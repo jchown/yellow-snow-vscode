@@ -8,6 +8,8 @@ This extension offers a way of viewing the recency of edits to a text file, usin
 
 In this way, it is very similar to a standard blame/annotate, but it is coloured using a gradient such that more recently changed lines are immediately more obvious. It is the author's opinion that the most recent bug is often due to the most recent change...
 
+It isn't particularly ground-breaking but it annoys me that this visualisation is (to me) obviously the right way to show the history of a file, yet none of the plugins I've tried show it this way.
+
 ![Yellow Snow](https://raw.githubusercontent.com/jchown/yellow-snow-vscode/main/src/images/yellow_snow.png)
 
 ## Usage
